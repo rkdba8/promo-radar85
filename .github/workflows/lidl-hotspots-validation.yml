@@ -24,7 +24,9 @@ jobs:
           pages=[p for spread in spreads for p in spread.get("pages",[])]
           print("Page 19 keys",list(pages[18]))
           print("Page 19 text",pages[18].get("text"))
-          for path in ("page/18-19/hotspots_data.json","page/19/hotspots_data.json"):
+          print("Page 39 keys",list(pages[38]))
+          print("Page 39 text",pages[38].get("text"))
+          for path in ("page/18-19/hotspots_data.json","page/19/hotspots_data.json","page/38-39/hotspots_data.json","page/39/hotspots_data.json"):
               r=s.SESSION.get(base+path,timeout=30)
               print(path,r.status_code)
               if r.status_code!=200: continue
