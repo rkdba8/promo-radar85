@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Restore persistent state
         run: |
-          git fetch origin promo-preview-state || true
+          git fetch origin refs/heads/promo-preview-state:refs/remotes/origin/promo-preview-state || true
           git show origin/promo-preview-state:preview_state.json > preview_state.json 2>/dev/null || rm -f preview_state.json
       - run: pip install requests beautifulsoup4 playwright
       - run: python -m playwright install --with-deps chromium
