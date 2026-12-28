@@ -1,4 +1,5 @@
-import json
+import json, os, hashlib, re
+import requests
 from pathlib import Path
 import structured_sources as s
 from playwright.sync_api import sync_playwright
@@ -10,7 +11,8 @@ def main():
     except Exception as e:
         result["errors"]["ALDI"]=type(e).__name__
     try:
-        base="https://folder-fr.lidl.be/fr-folder-28-12-02-01/"
+        base=os.environ.get("LIDL_CATALOGUE_URL","https://folder-fr.lidl.be/fr-folder-28-12-02-01/").rstrip("/")+"/"
+        if not re.fullmatch(r"https://folder-fr\.lidl\.be/[a-zA-Z0-9-]+/",base): raise ValueError("Invalid catalogue URL")
         for n,page in enumerate((p for spread in s.fetch(base+"spreads.json").json() for p in spread.get("pages",[])),1):
             t=page.get("text") or ""
             for m in s.PATTERN.finditer(t):
@@ -34,6 +36,26 @@ def main():
     except Exception as e:
         result["errors"]["Delhaize"]=type(e).__name__
     result["offers"]=list({(x["store"],x["url"],x["text"]):x for x in result["offers"]}.values())
+    state_path=Path("preview_state.json")
+    state=json.loads(state_path.read_text()) if state_path.exists() else {}
+    new=[]
+    for offer in result["offers"]:
+        key=hashlib.sha256(json.dumps(offer,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+        if key not in state:
+            new.append(offer)
+            state[key]=True
+    result["new_offers"]=new
+    result["telegram_enabled"]=bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"))
+    if result["telegram_enabled"] and new and not result["errors"]:
+        for offer in new:
+            try:
+                r=requests.post("https://api.telegram.org/bot"+os.environ["TELEGRAM_BOT_TOKEN"]+"/sendMessage",json={"chat_id":os.environ["TELEGRAM_CHAT_ID"],"text":offer["store"]+"\\n"+offer["text"]+"\\n"+offer["url"]},timeout=30)
+                if r.status_code!=200 or not r.json().get("ok"): raise RuntimeError("Telegram rejected message")
+            except Exception:
+                result["errors"]["Telegram"]="Delivery failed"
+                break
+    if not result["errors"]:
+        state_path.write_text(json.dumps(state,indent=2))
     Path("promotions.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
     print(json.dumps(result,ensure_ascii=False,indent=2))
     if result["errors"]: raise SystemExit(1)
