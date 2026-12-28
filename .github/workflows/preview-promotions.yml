@@ -5,26 +5,48 @@ on:
       - '.github/workflows/preview-promotions.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: promo-preview-state
+  cancel-in-progress: false
 jobs:
   preview:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Restore persistent state
+        run: |
+          git fetch origin promo-preview-state || true
+          git show origin/promo-preview-state:preview_state.json > preview_state.json 2>/dev/null || rm -f preview_state.json
       - run: pip install requests beautifulsoup4 playwright
       - run: python -m playwright install --with-deps chromium
       - run: |
           python preview_promotions.py
+          cp promotions.json first-promotions.json
           python preview_promotions.py
           python -c 'import json; d=json.load(open("promotions.json")); assert not d["new_offers"], "Repeated offers detected"'
         env:
           LIDL_CATALOGUE_URL: ${{ vars.LIDL_CATALOGUE_URL || 'https://folder-fr.lidl.be/fr-folder-28-12-02-01/' }}
 
+      - name: Persist state on dedicated branch
+        if: success()
+        run: |
+          git config user.name "PromoRadar"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f preview_state.json
+          tree=$(git write-tree)
+          if git rev-parse --verify origin/promo-preview-state >/dev/null 2>&1; then
+            commit=$(echo "Update preview state" | git commit-tree "$tree" -p origin/promo-preview-state)
+          else
+            commit=$(echo "Initialize preview state" | git commit-tree "$tree")
+          fi
+          git push origin "$commit:refs/heads/promo-preview-state"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: promotions-preview
           path: |
+            first-promotions.json
             promotions.json
             preview_state.json
