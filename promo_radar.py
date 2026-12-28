@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 import requests
 from PIL import Image
 import pytesseract
+from badge_ocr import detect_badges
 
 STORES = ("aldi", "lidl", "delhaize")
 PATTERN = re.compile(r"1\s*\+\s*1\s*(?:gratuit\w*|gratis|offert\w*)|1\s*(?:achet[ée]|gekocht)\s*[:=+\-]?\s*1\s*(?:offert|gratis)|2\s*(?:pour le prix d['’]un|voor de prijs van 1)", re.I)
@@ -36,6 +37,13 @@ def scan(cover):
             raise ValueError("Unexpected page response")
         with Image.open(io.BytesIO(r.content)) as im:
             text = pytesseract.image_to_string(im.convert("RGB"), lang="fra+nld", config="--psm 11")
+            badges = detect_badges(im) if "/aldi-" in cover else []
+        if badges:
+            for badge in badges:
+                hits.append({"page":page, **badge})
+            print(f"Page {page}: {len(badges)} spatial badge(s)", flush=True)
+            time.sleep(2)
+            continue
         text = " ".join(text.split())
         for m in PATTERN.finditer(text):
             hits.append({"page":page,"evidence":text[max(0,m.start()-70):m.end()+70]})
