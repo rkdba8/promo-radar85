@@ -1,0 +1,54 @@
+name: Final source validation
+on:
+  push:
+    paths:
+      - '.github/workflows/final-source-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4 playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          python - <<'PY'
+          import structured_sources as s
+          from playwright.sync_api import sync_playwright
+          base="https://folder-fr.lidl.be/fr-folder-28-12-02-01/"
+          data=s.fetch(base+"spreads.json").json()
+          n=0
+          for spread in data:
+              for page in spread.get("pages",[]):
+                  n+=1
+                  t=page.get("text") or ""
+                  for m in s.PATTERN.finditer(t):
+                      print("LIDL PAGE",n,"CONTEXT",repr(t[max(0,m.start()-220):m.end()+220]))
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              page=b.new_page(locale="fr-BE")
+              r=page.goto("https://www.delhaize.be/fr/Promolandingpage",wait_until="domcontentloaded",timeout=45000)
+              print("DELHAIZE HTTP",r.status)
+              if r.status<400:
+                  page.wait_for_timeout(5000)
+                  for item in page.get_by_text(s.PATTERN).all()[:20]:
+                      print("DELHAIZE CARD",item.evaluate("(e) => {let a=[]; for(let i=0;e && i<6;i++,e=e.parentElement) a.push({tag:e.tagName,cls:e.className,text:(e.innerText||'').slice(0,600)}); return a}"))
+                  print("PAGINATION",page.get_by_role("button").all_text_contents()[-30:])
+              b.close()
+          PY
+  telegram-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secret presence without disclosure
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import os
+          for key in ("TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID"):
+              print(key, "configured" if os.environ.get(key) else "missing")
+          PY

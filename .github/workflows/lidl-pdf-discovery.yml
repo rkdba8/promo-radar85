@@ -1,0 +1,40 @@
+name: Lidl PDF and catalogue discovery
+on:
+  push:
+    paths:
+      - '.github/workflows/lidl-pdf-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - run: |
+          python - <<'PY'
+          import structured_sources as s
+          from bs4 import BeautifulSoup
+          import json,re
+          for url in ("https://folder-fr.lidl.be/fr-folder-28-12-02-01/page/39","https://www.lidl.be/c/fr-BE/folders/s10017719"):
+              r=s.SESSION.get(url,timeout=30)
+              print("HTTP",r.status_code,r.url)
+              if r.status_code!=200: continue
+              soup=BeautifulSoup(r.text,"html.parser")
+              for a in soup.select("a[href],iframe[src]"):
+                  v=a.get("href") or a.get("src")
+                  if re.search(r"pdf|folder-fr|publitas",v,re.I): print("LINK",v)
+              for script in soup.find_all("script",type="application/json"):
+                  try: data=json.loads(script.string or "")
+                  except ValueError: continue
+                  def walk(x,path=""):
+                      if isinstance(x,dict):
+                          for k,v in x.items(): walk(v,path+"."+k)
+                      elif isinstance(x,list):
+                          for i,v in enumerate(x): walk(v,path+"["+str(i)+"]")
+                      elif isinstance(x,str) and (re.search(r"pdf|download|publication",path,re.I) or re.search(r"\.pdf(?:\?|$)",x,re.I)):
+                          print("META",path,x[:400])
+                  walk(data)
+          PY

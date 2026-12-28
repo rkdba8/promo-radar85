@@ -1,0 +1,33 @@
+name: Structured promotion sources probe
+on:
+  push:
+    paths:
+      - '.github/workflows/structured-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: pip install requests beautifulsoup4
+      - run: |
+          python - <<'PY'
+          import requests,re
+          from bs4 import BeautifulSoup
+          headers={"User-Agent":"PromoRadar personal promotion probe"}
+          for url in ["https://www.aldi.be/fr/offres.html","https://www.prijsprofeet.be/fr/api"]:
+              r=requests.get(url,headers=headers,timeout=30)
+              print("URL",url,"HTTP",r.status_code)
+              if r.status_code!=200: continue
+              soup=BeautifulSoup(r.text,"html.parser")
+              if "aldi.be" in url:
+                  for s in soup.find_all(string=re.compile(r"^\s*1\s*\+\s*1\s*(gratuit|gratis|offert)\s*$",re.I)):
+                      if s.parent.name in ("script","style"): continue
+                      print("Badge ancestry:",[(p.name,p.get("class"),list(p.attrs.keys())) for p in list(s.parents)[:6]])
+                  print("JSON script types:",[s.get("type") for s in soup.find_all("script") if "json" in s.get("type","")])
+              else:
+                  print("Documentation API paths:",sorted(set(re.findall(r"/api/v1/[a-zA-Z0-9_/-]+",r.text)))[:80])
+                  print("Documentation links:",[a.get("href") for a in soup.find_all("a",href=True) if "doc" in a["href"].lower() or "terms" in a["href"].lower()][:30])
+          PY

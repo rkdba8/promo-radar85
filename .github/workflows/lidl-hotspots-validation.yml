@@ -1,0 +1,39 @@
+name: Lidl native hotspots validation
+on:
+  push:
+    paths:
+      - '.github/workflows/lidl-hotspots-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - run: |
+          python - <<'PY'
+          import structured_sources as s
+          import json
+          from collections import Counter
+          base="https://folder-fr.lidl.be/fr-folder-28-12-02-01/"
+          spreads=s.fetch(base+"spreads.json").json()
+          print("Spread keys",list(spreads[0]))
+          pages=[p for spread in spreads for p in spread.get("pages",[])]
+          print("Page 19 keys",list(pages[18]))
+          print("Page 19 text",pages[18].get("text"))
+          print("Page 39 keys",list(pages[38]))
+          print("Page 39 text",pages[38].get("text"))
+          for path in ("page/18-19/hotspots_data.json","page/19/hotspots_data.json","page/38-39/hotspots_data.json","page/39/hotspots_data.json"):
+              r=s.SESSION.get(base+path,timeout=30)
+              print(path,r.status_code)
+              if r.status_code!=200: continue
+              data=r.json()
+              print("Types",Counter(x.get("type") for x in data))
+              for x in data:
+                  print("HOTSPOT",json.dumps({k:v for k,v in x.items() if k not in ("imageUrls","url","coverImageSource")},ensure_ascii=False)[:3500])
+              for key,value in s.inspect_json(data):
+                  print("MATCH",key,value)
+          PY

@@ -1,0 +1,23 @@
+name: Structured extractor validation
+on:
+  push:
+    paths:
+      - '.github/workflows/extractor-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - run: |
+          python - <<'PY'
+          import structured_sources as s
+          offers=list(s.aldi())
+          print("ALDI unique tiles:",len(offers))
+          for offer in offers: print(offer)
+          s.lidl_probe()
+          PY

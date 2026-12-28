@@ -1,0 +1,27 @@
+name: Full ALDI folder OCR test
+on:
+  push:
+    paths:
+      - '.github/workflows/ocr-full-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-nld
+      - run: pip install -r requirements.txt
+      - name: Scan one folder only
+        run: |
+          python - <<'PY'
+          import promo_radar as p
+          import json
+          hits = p.scan("https://folderloep.be/scans/aldi-folder-04-01-2027/1-800.webp")
+          print("OCR matches:", len(hits))
+          for h in hits:
+              print("Page", h["page"], ":", h["evidence"], h.get("box"))
+          print("Scan ended at first missing page; completeness not independently verified.")
+          PY

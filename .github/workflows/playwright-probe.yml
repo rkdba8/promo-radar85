@@ -1,0 +1,68 @@
+name: Playwright official catalogue probe
+on:
+  push:
+    paths:
+      - '.github/workflows/playwright-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - store: Lidl
+            url: https://folder-fr.lidl.be/fr-folder-28-12-02-01/page/3
+          - store: Delhaize
+            url: https://www.delhaize.be/Promolandingpage
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Inspect rendered public page
+        env:
+          STORE: ${{ matrix.store }}
+          TARGET: ${{ matrix.url }}
+        run: |
+          python - <<'PY'
+          import os,re
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          pattern=re.compile(r"1\s*\+\s*1\s*(?:gratuit\w*|gratis|offert\w*)",re.I)
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page(locale="fr-BE")
+              seen=set()
+              def response(r):
+                  if "json" in r.headers.get("content-type","").lower():
+                      u=urlsplit(r.url)
+                      key=u.netloc+u.path
+                      if key not in seen:
+                          seen.add(key)
+                          print("JSON response:",r.status,key,flush=True)
+              page.on("response",response)
+              try:
+                  r=page.goto(os.environ["TARGET"],wait_until="domcontentloaded",timeout=45000)
+                  print("Store:",os.environ["STORE"],"HTTP:",r.status if r else None,flush=True)
+                  if not r or r.status>=400:
+                      print("Access unavailable; stopping without retry.")
+                  else:
+                      page.wait_for_timeout(5000)
+                      body=page.locator("body").inner_text(timeout=10000)
+                      print("Title:",page.title())
+                      print("Rendered text length:",len(body))
+                      print("Rendered 1+1 matches:",len(list(pattern.finditer(body))))
+                      for m in list(pattern.finditer(body))[:20]:
+                          print("Match:", " ".join(body[max(0,m.start()-100):m.end()+100].split()))
+                      print("Visible text sample:", " ".join(body.split())[:1000])
+                      print("Images:",page.locator("img").count())
+                      print("Canvas:",page.locator("canvas").count())
+                      print("JSON scripts:",page.locator('script[type="application/json"]').count())
+              finally:
+                  browser.close()
+          PY
