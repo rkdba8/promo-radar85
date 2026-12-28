@@ -30,7 +30,14 @@ def aldi():
         if text in seen: continue
         seen.add(text)
         a = tile if tile.name == "a" else tile.find("a", href=True)
-        yield {"store":"ALDI","text":text,"url":urljoin(url,a["href"]) if a and a.get("href") else url}
+        headings=[]
+        for parent in [tile,*list(tile.parents)[:6]]:
+            h=parent.find_previous(["h2","h3","h4"])
+            if h:
+                headings.append(h.get_text(" ",strip=True))
+        validity=next((h for h in headings if re.search(r"\d{1,2}/\d{1,2}.*\d{1,2}/\d{1,2}",h)),None)
+        app=any("app promo" in h.lower() or "appli aldi" in h.lower() for h in headings)
+        yield {"store":"ALDI","text":text,"url":urljoin(url,a["href"]) if a and a.get("href") else url,"validity_label":validity,"app_required":True if app else None}
 
 def inspect_json(value, path="$"):
     if isinstance(value, dict):
