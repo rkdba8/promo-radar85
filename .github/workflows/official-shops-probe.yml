@@ -1,0 +1,46 @@
+name: ALDI and Delhaize official pages probe
+on:
+  push:
+    paths:
+      - '.github/workflows/official-shops-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python - <<'PY'
+          import urllib.request, re
+          from html.parser import HTMLParser
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.parts=[]
+                  self.hidden=0
+              def handle_starttag(self,tag,attrs):
+                  if tag in ("script","style"): self.hidden+=1
+              def handle_endtag(self,tag):
+                  if tag in ("script","style"): self.hidden=max(0,self.hidden-1)
+              def handle_data(self,data):
+                  if not self.hidden and data.strip(): self.parts.append(data.strip())
+          for name,base,path in [("ALDI","https://www.aldi.be","/fr/offres.html"),("Delhaize","https://www.delhaize.be","/Promolandingpage")]:
+              for suffix in ["/robots.txt",path]:
+                  try:
+                      req=urllib.request.Request(base+suffix,headers={"User-Agent":"PromoRadar personal catalogue probe"})
+                      with urllib.request.urlopen(req,timeout=30) as r:
+                          raw=r.read(8000000).decode("utf-8","replace")
+                          print(name,suffix,r.status,len(raw))
+                          if suffix=="/robots.txt":
+                              print(raw[:4000]); continue
+                          p=Parser(); p.feed(raw)
+                          visible=" ".join(p.parts)
+                          matches=list(re.finditer(r"(?<!\d)1\s*\+\s*1\s*(?:gratuit|gratis|offert)",visible,re.I))
+                          print("Visible matches:",len(matches))
+                          for m in matches[:20]: print(visible[max(0,m.start()-100):m.end()+100])
+                          print("Raw matches:",len(re.findall(r"1\s*\+\s*1\s*(?:gratuit|gratis|offert)",raw,re.I)))
+                  except Exception as e:
+                      print(name,suffix,type(e).__name__,str(e))
+          PY
