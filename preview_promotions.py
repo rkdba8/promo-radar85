@@ -44,6 +44,8 @@ def main():
     state_path=Path("preview_state.json")
     state=json.loads(state_path.read_text()) if state_path.exists() else {}
     new=[]
+    sent_path=Path("sent_state.json")
+    sent=json.loads(sent_path.read_text()) if sent_path.exists() else {}
     for offer in result["offers"]:
         key=hashlib.sha256(json.dumps(offer,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
         if key not in state:
@@ -51,11 +53,15 @@ def main():
             state[key]=True
     result["new_offers"]=new
     result["telegram_enabled"]=bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"))
-    if result["telegram_enabled"] and new and not result["errors"]:
-        for offer in new:
+    if result["telegram_enabled"] and not result["errors"]:
+        for offer in result["offers"]:
+            key=hashlib.sha256(json.dumps(offer,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+            if key in sent: continue
             try:
                 r=requests.post("https://api.telegram.org/bot"+os.environ["TELEGRAM_BOT_TOKEN"]+"/sendMessage",json={"chat_id":os.environ["TELEGRAM_CHAT_ID"],"text":offer["store"]+"\\n"+offer["text"]+"\\n"+offer["url"]},timeout=30)
                 if r.status_code!=200 or not r.json().get("ok"): raise RuntimeError("Telegram rejected message")
+                sent[key]=True
+                sent_path.write_text(json.dumps(sent,indent=2))
             except Exception:
                 result["errors"]["Telegram"]="Delivery failed"
                 break
