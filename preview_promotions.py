@@ -27,15 +27,20 @@ def main():
             r=page.goto(url,wait_until="domcontentloaded",timeout=45000)
             if r.status>=400: raise RuntimeError("HTTP "+str(r.status))
             page.wait_for_timeout(5000)
-            for item in page.get_by_text(s.PATTERN).all():
-                if not item.is_visible(): continue
-                card=item.evaluate("""e=>{for(let a=e;a;a=a.parentElement){let links=[...a.querySelectorAll('a[href]')].filter(x=>x.href.includes('/p/'));if(links.length===1 && a.innerText.length<1500 && a.innerText.length>25)return {text:a.innerText,url:links[0].href};if(links.length>1)break;}return null;}""")
-                if card: result["offers"].append({"store":"Delhaize",**card})
-                else: result["unresolved"].append({"store":"Delhaize","url":url,"context":item.inner_text()})
+            for step in range(8):
+                for item in page.get_by_text(s.PATTERN).all():
+                    if not item.is_visible(): continue
+                    card=item.evaluate("""e=>{for(let a=e;a;a=a.parentElement){let links=[...a.querySelectorAll('a[href]')].filter(x=>x.href.includes('/p/'));if(links.length===1 && a.innerText.length<1500 && a.innerText.length>25)return {text:a.innerText,url:links[0].href};if(links.length>1)break;}return null;}""")
+                    if card: result["offers"].append({"store":"Delhaize",**card})
+                    else: result["unresolved"].append({"store":"Delhaize","url":url,"context":item.inner_text()})
+                page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+                page.wait_for_timeout(1500)
+            result["unresolved"].append({"store":"Delhaize","url":url,"context":"Coverage not certified; bounded scroll only"})
             b.close()
     except Exception as e:
         result["errors"]["Delhaize"]=type(e).__name__
     result["offers"]=list({(x["store"],x["url"],x["text"]):x for x in result["offers"]}.values())
+    result["unresolved"]=list({json.dumps(x,sort_keys=True,ensure_ascii=False):x for x in result["unresolved"]}.values())
     state_path=Path("preview_state.json")
     state=json.loads(state_path.read_text()) if state_path.exists() else {}
     new=[]
