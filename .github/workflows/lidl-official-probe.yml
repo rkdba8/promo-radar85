@@ -1,0 +1,52 @@
+name: Lidl official catalogue probe
+on:
+  push:
+    paths:
+      - '.github/workflows/lidl-official-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect public page
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.error, re
+          from html.parser import HTMLParser
+          from urllib.parse import urljoin
+          url = "https://folder-fr.lidl.be/fr-folder-28-12-02-01/page/3"
+          class Probe(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.scripts=[]; self.images=[]; self.text=[]; self.hidden=0
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=="script":
+                      self.hidden+=1
+                      self.scripts.append((a.get("type",""),a.get("src","inline")))
+                  if tag=="style": self.hidden+=1
+                  if tag=="img": self.images.append(a.get("src",""))
+              def handle_endtag(self,tag):
+                  if tag in ("script","style"): self.hidden=max(0,self.hidden-1)
+              def handle_data(self,data):
+                  if not self.hidden and data.strip(): self.text.append(data.strip())
+          for target in ["https://folder-fr.lidl.be/robots.txt",url]:
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(target,headers={"User-Agent":"PromoRadar personal catalogue probe"}),timeout=30) as r:
+                      raw=r.read(2000000).decode("utf-8","replace")
+                      print("HTTP",r.status,"URL",r.url,"type",r.headers.get("Content-Type"),"bytes",len(raw))
+                      if target.endswith("robots.txt"):
+                          print(raw[:4000]); continue
+                      p=Probe(); p.feed(raw)
+                      print("Visible text sample:", " ".join(p.text)[:2000])
+                      print("Scripts:",p.scripts[:30])
+                      print("Image count:",len(p.images),"samples:",p.images[:8])
+                      for key in ["1+1","gratuit","application/json","__NEXT_DATA__","hotspot","product","publication","catalogue","api"]:
+                          print("Marker",key,":",raw.lower().count(key.lower()))
+              except urllib.error.HTTPError as e:
+                  print("HTTP error",e.code,"for",target)
+                  if target==url: raise
+          PY
