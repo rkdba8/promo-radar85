@@ -1,0 +1,22 @@
+name: Standalone promotions preview
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-promotions.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4 playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python preview_promotions.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: promotions-preview
+          path: promotions.json
