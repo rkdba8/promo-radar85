@@ -1,0 +1,48 @@
+name: Promotion coverage validation
+on:
+  push:
+    paths:
+      - '.github/workflows/coverage-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4 playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          python - <<'PY'
+          import structured_sources as s
+          from bs4 import BeautifulSoup
+          from playwright.sync_api import sync_playwright
+          import re
+          soup=BeautifulSoup(s.fetch("https://www.aldi.be/fr/offres.html").text,"html.parser")
+          for badge in soup.select(".tag__label"):
+              if not s.PATTERN.search(badge.get_text(" ",strip=True)): continue
+              tile=badge.find_parent(class_="product-tile")
+              if tile is None: continue
+              print("ALDI",tile.get_text(" ",strip=True)[:500])
+              for parent in [tile,*list(tile.parents)[:6]]:
+                  print("SECTION",parent.name,{k:str(v)[:200] for k,v in parent.attrs.items() if k.startswith("data-") or k in ("id","class")})
+                  h=parent.find_previous(["h2","h3","h4"])
+                  if h: print("HEADING",h.get_text(" ",strip=True)[:200])
+              for el in tile.select("time,[datetime],[data-start-date],[data-end-date]"):
+                  print("DATE",str(el)[:500])
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              page=b.new_page(locale="fr-BE")
+              r=page.goto("https://www.delhaize.be/fr/Promolandingpage",wait_until="domcontentloaded",timeout=45000)
+              print("DELHAIZE HTTP",r.status)
+              if r.status>=400: raise RuntimeError("HTTP "+str(r.status))
+              page.wait_for_timeout(5000)
+              for i in range(4):
+                  print("SCROLL",i,"badges",page.get_by_text(s.PATTERN).count())
+                  print("CONTROLS",page.locator("button,a[href]").evaluate_all("""els=>els.filter(e=>/suivant|voir plus|charger|meer|volgende|pagination|promotions/i.test((e.innerText||'')+' '+(e.getAttribute('aria-label')||''))).map(e=>({text:(e.innerText||'').slice(0,120),label:e.getAttribute('aria-label'),href:e.getAttribute('href')})).slice(0,60)"""))
+                  page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+                  page.wait_for_timeout(1200)
+              b.close()
+          PY
