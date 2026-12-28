@@ -1,0 +1,19 @@
+name: OCR real page test
+on:
+  push:
+    paths:
+      - '.github/workflows/ocr-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-nld
+      - run: |
+          curl --fail --max-time 30 --output /tmp/page.webp https://folderloep.be/scans/aldi-folder-04-01-2027/3-800.webp
+          tesseract /tmp/page.webp /tmp/ocr -l fra+nld --psm 11
+          cat /tmp/ocr.txt
+          grep -Ei '1 *\+ *1|gratis|gratuit|offert' /tmp/ocr.txt || true
