@@ -14,9 +14,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install requests beautifulsoup4 playwright
       - run: python -m playwright install --with-deps chromium
-      - run: python preview_promotions.py
+      - run: |
+          python preview_promotions.py
+          python preview_promotions.py
+          python -c 'import json; d=json.load(open("promotions.json")); assert not d["new_offers"], "Repeated offers detected"'
+        env:
+          LIDL_CATALOGUE_URL: ${{ vars.LIDL_CATALOGUE_URL || 'https://folder-fr.lidl.be/fr-folder-28-12-02-01/' }}
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: promotions-preview
-          path: promotions.json
+          path: |
+            promotions.json
+            preview_state.json
