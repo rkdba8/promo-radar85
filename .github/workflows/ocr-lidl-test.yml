@@ -1,0 +1,36 @@
+name: Lidl catalogue OCR test
+on:
+  push:
+    paths:
+      - '.github/workflows/ocr-lidl-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-nld
+      - run: pip install -r requirements.txt
+      - name: Test one Lidl catalogue
+        run: |
+          python - <<'PY'
+          import promo_radar as p
+          import re
+          items = list(p.folders("lidl"))
+          item = next((i for i in items if "4-01-2027" in (i[3] or "") or "04-01-2027" in (i[3] or "")), items[0] if items else None)
+          if item is None:
+              raise RuntimeError("No Lidl catalogue")
+          ident,title,link,cover = item
+          print("Catalogue:", title, link, cover, flush=True)
+          hits = p.scan(cover)
+          print("OCR matches:", len(hits))
+          for h in hits:
+              print("Page", h["page"], ":", h["evidence"])
+          print("End at first missing page; completeness not independently verified.")
+          PY
